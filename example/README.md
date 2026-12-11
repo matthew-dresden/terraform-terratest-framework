@@ -21,10 +21,14 @@ terraform-module/
 │   ├── basic/              # Basic example with minimal configuration
 │   │   ├── main.tf
 │   │   ├── variables.tf
+│   │   ├── versions.tf      # Exact provider pins ("= X.Y.Z")
+│   │   ├── .terraform.lock.hcl
 │   │   └── terraform.tfvars
 │   └── advanced/           # Advanced example with more complex configuration
 │       ├── main.tf
 │       ├── variables.tf
+│       ├── versions.tf
+│       ├── .terraform.lock.hcl
 │       └── terraform.tfvars
 ├── tests/                   # Tests for the module
 │   ├── common/              # Tests that run on all examples
@@ -42,7 +46,7 @@ terraform-module/
 ├── main.tf                  # Main module code
 ├── variables.tf             # Input variables
 ├── outputs.tf               # Output values
-├── versions.tf              # Required providers and versions
+├── versions.tf              # Required providers: lower bound and an upper bound (<= the example pins)
 └── Makefile                 # Automation for common tasks
 ```
 

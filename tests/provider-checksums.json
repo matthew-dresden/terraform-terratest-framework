@@ -1,0 +1,47 @@
+{
+  "cutoff": "2026-12-05T00:00:00Z",
+  "providers": {
+    "hashicorp/local": {
+      "2.9.1": {
+        "published_at": "2026-09-10T15:54:56Z",
+        "sha256sums_url": "https://releases.hashicorp.com/terraform-provider-local/2.9.1/terraform-provider-local_2.9.1_SHA256SUMS",
+        "sha256sums": {
+          "terraform-provider-local_2.9.1_darwin_amd64.zip": "6d1f1572db6c85bd6d6b1b1deef247084e189816875f67e6bcc5d4736794e0a9",
+          "terraform-provider-local_2.9.1_darwin_arm64.zip": "25ac210f136042047975896e5e11fe6012425301c826d6b7ce22a49f96a1e0e8",
+          "terraform-provider-local_2.9.1_freebsd_386.zip": "2568c4ef4dab31821f6f7040af0d1a2aa2b9455b8d9cc546598b791b8ada34cd",
+          "terraform-provider-local_2.9.1_freebsd_amd64.zip": "dcfc17bb666e659a9daa9ff52fd8f6ec9ea519868726015e645955c372296332",
+          "terraform-provider-local_2.9.1_freebsd_arm.zip": "63c0aa17c8373f761123376226debffd1f2259901ff259d4547c520def9a6787",
+          "terraform-provider-local_2.9.1_linux_386.zip": "6168d6934777b853c57815baa18a54101c604a6f1124ca47cd23d016c6f2f1e5",
+          "terraform-provider-local_2.9.1_linux_amd64.zip": "a8ea1c155bd5e0d695a28d3c0e2f542de8844e1791ea021f015a3f08e1c059e1",
+          "terraform-provider-local_2.9.1_linux_arm.zip": "eb83abbfa7f52cba609b48cbb9a6a5cab07780a672b2020fc2ba190e699a2516",
+          "terraform-provider-local_2.9.1_linux_arm64.zip": "eedffca70074ae153790fb23c4ace8d1637a60ceba4e3c42c8eaeda7c1f9d10f",
+          "terraform-provider-local_2.9.1_linux_s390x.zip": "ccd790f97269509ade0574ef63c955d3943cb1d812c59177bd85ce4c1d17ca0f",
+          "terraform-provider-local_2.9.1_manifest.json": "78d5eefdd9e494defcb3c68d282b8f96630502cac21d1ea161f53cfe9bb483b3",
+          "terraform-provider-local_2.9.1_windows_386.zip": "55d3a7bf01eced8e1f259b548020ef1221c5687e0fe6b5b30f81ad0b4121ff12",
+          "terraform-provider-local_2.9.1_windows_amd64.zip": "25606c7a5e308144fb627f6e31611bb52ff72bb9ae2d27af39673ab1a6b3c1bf"
+        }
+      }
+    },
+    "hashicorp/time": {
+      "0.14.2": {
+        "published_at": "2026-09-11T15:17:56Z",
+        "sha256sums_url": "https://releases.hashicorp.com/terraform-provider-time/0.14.2/terraform-provider-time_0.14.2_SHA256SUMS",
+        "sha256sums": {
+          "terraform-provider-time_0.14.2_darwin_amd64.zip": "cee7f2143da0c494115da94984bf3630e3e5855e27dae720a7bc29bb6acd9be2",
+          "terraform-provider-time_0.14.2_darwin_arm64.zip": "5c35008e1363deafaa440ab43519409866dd7ec72aabeb2317bc16cd82756784",
+          "terraform-provider-time_0.14.2_freebsd_386.zip": "3aded9ef4dc6f4aec202a50c68a08b40013d325f9947f10168ebc8bee54109fc",
+          "terraform-provider-time_0.14.2_freebsd_amd64.zip": "4d924637f3115ffa4ffc7f16d3f366bc472594f7447d400adb9def7ac92e3fc8",
+          "terraform-provider-time_0.14.2_freebsd_arm.zip": "6b30d97c9827501d7010fe49c8889d7a6cc8b45b77cdb1668c65af7f28a27d73",
+          "terraform-provider-time_0.14.2_linux_386.zip": "851e0f0e9c4de395e42220de51e7fb20d0e845e629f3cf37056da19e597304e7",
+          "terraform-provider-time_0.14.2_linux_amd64.zip": "0aa1028d91041f4dceba193e3707dac57358d0063d97e20700e554758b67baca",
+          "terraform-provider-time_0.14.2_linux_arm.zip": "9039153e3d45147183804188a1ce36c3811db9a4dca80f36fa382408d5f50b72",
+          "terraform-provider-time_0.14.2_linux_arm64.zip": "32bee9f2b2678e2a0789ad86e716d09ca1d5450180b3cd8033ee7a251bfd352e",
+          "terraform-provider-time_0.14.2_linux_s390x.zip": "a3d385413dc258a53fe8f4ded5d1fcd1eba715c65a015d74e70911bab2919207",
+          "terraform-provider-time_0.14.2_manifest.json": "78d5eefdd9e494defcb3c68d282b8f96630502cac21d1ea161f53cfe9bb483b3",
+          "terraform-provider-time_0.14.2_windows_386.zip": "85622b4779b3ba7424780f7f8efcfa585227e245201cdb68303f2118b388e971",
+          "terraform-provider-time_0.14.2_windows_amd64.zip": "b9310a2327f7c8ad2aa3266f89c4d026b4bf18b09f7c4257c0ecd71a32f32db3"
+        }
+      }
+    }
+  }
+}
