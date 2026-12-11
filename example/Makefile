@@ -25,7 +25,6 @@ format:
 clean:
 	@echo "Cleaning up temporary files..."
 	@rm -rf .terraform
-	@find . -name ".terraform.lock.hcl" -delete
 	@find . -name "terraform.tfstate*" -delete
 	@find . -name ".terraform.tfstate.lock.info" -delete
 
