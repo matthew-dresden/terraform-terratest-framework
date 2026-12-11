@@ -127,7 +127,7 @@ This should only be used when the automated pipeline is unavailable.
 Terraform providers are pinned to versions published before 2026-12-05 until the owner lifts the pin (HashiCorp advisory HCSEC-2026-64, owner decision of 2026-12-11).
 
 - Each root (a directory under `examples/` or `terraform-module-test-fixtures/`) declares every provider with an exact `version = "= X.Y.Z"` and commits its `.terraform.lock.hcl`. Do not ignore or delete lock files.
-- The module (`example/versions.tf`) keeps its lower bound and adds an upper bound `<= X.Y.Z` equal to the highest root pin.
+- The module (`example/versions.tf`) keeps its lower bound and adds an upper bound `<= X.Y.Z` that does not exceed the highest root pin (set it equal to that pin).
 - `tests/provider-checksums.json` records the registry publish time and the official `SHA256SUMS` entries of each pinned version. `tests/unit/providerpin_test.go` runs the guard against it offline (`go test ./tests/unit/... -run ProviderPin`). Run it directly from the repository root:
 
 ```bash
@@ -135,7 +135,7 @@ go run ./scripts/provider-pin-check            # offline check
 go run ./scripts/provider-pin-check -refresh   # online: rebuild the table from the lock files
 ```
 
-- To change a pin, edit the constraints, regenerate the lock file for `linux_amd64`, `linux_arm64`, `darwin_arm64` and `darwin_amd64` (`terraform providers lock -platform=... ` in the root), run `-refresh`, then the offline check. A new root needs a lock file and an exact pin; a new module needs a `<= X.Y.Z` bound.
+- To change a pin, edit the root constraints and the module bound, regenerate the lock file for `linux_amd64`, `linux_arm64`, `darwin_arm64` and `darwin_amd64` (`terraform providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64 -platform=darwin_amd64` in a scratch copy of the root, then copy the lock file back), run `-refresh`, then the offline check. A new root needs a lock file and an exact pin; a new module needs a `<= X.Y.Z` bound.
 
 ### Documentation
 

@@ -49,8 +49,9 @@ var (
 	RequiredPlatforms = []string{"linux_amd64", "linux_arm64", "darwin_arm64", "darwin_amd64"}
 	// rootDirNames mark a directory (or any of its descendants) as a root.
 	rootDirNames = map[string]bool{"examples": true, "terraform-module-test-fixtures": true}
-	// skipDirs are never scanned.
-	skipDirs = map[string]bool{".git": true, ".terraform": true, ".terragrunt-cache": true, "node_modules": true, "vendor": true, "bin": true, "tmp": true}
+	// skipDirs are VCS metadata and tool caches; any other directory name is scanned so that a root
+	// cannot hide behind a name such as bin or tmp.
+	skipDirs = map[string]bool{".git": true, ".terraform": true, ".terragrunt-cache": true, "node_modules": true}
 
 	exactPin    = regexp.MustCompile(`^=\s*(\d+\.\d+\.\d+)$`)
 	upperBound  = regexp.MustCompile(`<=\s*(\d+\.\d+\.\d+)`)
@@ -180,14 +181,17 @@ type lockEntry struct {
 	hashes  []string
 }
 
-func parseLock(text string) map[string]lockEntry {
+func parseLock(text string) (map[string]lockEntry, error) {
 	entries := map[string]lockEntry{}
 	for _, block := range lockBlock.FindAllStringSubmatch(text, -1) {
 		parts := strings.Split(block[1], "/")
+		if len(parts) < 2 {
+			return nil, fmt.Errorf("lock entry %q is not a provider address (namespace/name)", block[1])
+		}
 		address := strings.Join(parts[len(parts)-2:], "/")
 		version := lockVersion.FindStringSubmatch(block[2])
 		if version == nil {
-			continue
+			return nil, fmt.Errorf("lock entry %q has no version", block[1])
 		}
 		var hashes []string
 		for _, h := range lockHash.FindAllStringSubmatch(block[2], -1) {
@@ -195,7 +199,7 @@ func parseLock(text string) map[string]lockEntry {
 		}
 		entries[address] = lockEntry{version: version[1], hashes: hashes}
 	}
-	return entries
+	return entries, nil
 }
 
 // Check returns every policy violation under root; an empty slice means the policy holds.
@@ -253,10 +257,17 @@ func Check(root, tablePath string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		violations = append(violations, checkLock(rel, parseLock(string(raw)), pins, cutoff, table)...)
+		locked, err := parseLock(string(raw))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Join(rel, LockName), err)
+		}
+		violations = append(violations, checkLock(rel, locked, pins, cutoff, table)...)
 	}
 	for _, dir := range modules {
-		rel, _ := filepath.Rel(root, dir)
+		rel, err := filepath.Rel(root, dir)
+		if err != nil {
+			return nil, err
+		}
 		moduleViolations, err := checkModule(dir, rel, rootPins)
 		if err != nil {
 			return nil, err

@@ -12,19 +12,33 @@ import (
 	"time"
 )
 
+const (
+	// maxBodyBytes bounds any registry or SHA256SUMS reply.
+	maxBodyBytes = 8 << 20
+	// maxRedirects bounds the redirects followed for one request.
+	maxRedirects = 10
+)
+
 // Fetcher returns the body of an HTTPS URL.
 type Fetcher func(url string) ([]byte, error)
 
 // HTTPSFetcher returns a Fetcher that only speaks HTTPS (redirects included) and gives up after timeout.
 func HTTPSFetcher(timeout time.Duration) Fetcher {
-	client := &http.Client{
-		Timeout: timeout,
-		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
-			if req.URL.Scheme != "https" {
-				return fmt.Errorf("refusing redirect to non-HTTPS URL %s", req.URL)
-			}
-			return nil
-		},
+	return HTTPSFetcherWithClient(&http.Client{Timeout: timeout})
+}
+
+// HTTPSFetcherWithClient is HTTPSFetcher over a caller-supplied client (its transport and timeout are kept; the
+// redirect policy is replaced by one that follows at most maxRedirects HTTPS redirects).
+func HTTPSFetcherWithClient(base *http.Client) Fetcher {
+	client := *base
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedirects {
+			return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		}
+		if req.URL.Scheme != "https" {
+			return fmt.Errorf("refusing redirect to non-HTTPS URL %s", req.URL)
+		}
+		return nil
 	}
 	return func(url string) ([]byte, error) {
 		if !strings.HasPrefix(url, "https://") {
@@ -38,7 +52,14 @@ func HTTPSFetcher(timeout time.Duration) Fetcher {
 		if response.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("fetching %s failed: HTTP %d", url, response.StatusCode)
 		}
-		return io.ReadAll(response.Body)
+		body, err := io.ReadAll(io.LimitReader(response.Body, maxBodyBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("reading %s failed: %w", url, err)
+		}
+		if len(body) > maxBodyBytes {
+			return nil, fmt.Errorf("fetching %s failed: body exceeds %d bytes", url, maxBodyBytes)
+		}
+		return body, nil
 	}
 }
 
@@ -117,7 +138,11 @@ func Refresh(root, tablePath string, fetch Fetcher) error {
 		if err != nil {
 			return err
 		}
-		for address, entry := range parseLock(string(raw)) {
+		locked, err := parseLock(string(raw))
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Join(dir, LockName), err)
+		}
+		for address, entry := range locked {
 			wanted[[2]string{address, entry.version}] = true
 		}
 	}
@@ -158,5 +183,21 @@ func Refresh(root, tablePath string, fetch Fetcher) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(tablePath, append(out, '\n'), 0o644)
+	// Write beside the table and rename, so a crash cannot leave a half-written table behind.
+	staging, err := os.CreateTemp(filepath.Dir(tablePath), filepath.Base(tablePath)+".*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(staging.Name())
+	if _, err := staging.Write(append(out, '\n')); err != nil {
+		staging.Close()
+		return err
+	}
+	if err := staging.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(staging.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(staging.Name(), tablePath)
 }

@@ -3,6 +3,8 @@ package unit
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,6 +72,10 @@ func pinTF(constraint string) string {
 	return fmt.Sprintf("terraform {\n  required_providers {\n    local = {\n      source  = \"hashicorp/local\"\n      version = %q\n    }\n  }\n}\n", constraint)
 }
 
+func lockFor(version string, start int) string {
+	return pinLock(version, append(pinH1(), pinRequiredZH(version, start)...))
+}
+
 type pinTree struct {
 	t     *testing.T
 	root  string
@@ -123,7 +129,7 @@ func TestProviderPinCompliantTreePasses(t *testing.T) {
 
 func TestProviderPinCommentsDoNotHideOrInventProviders(t *testing.T) {
 	tree := newPinTree(t)
-	tree.write("example/versions.tf", "# local = { source = \"hashicorp/local\", version = \">= 1\" }\n"+pinTF(">= 2.0.0, <= "+pinVersion)+"/* version = \">= 2\" */\n")
+	tree.write("example/versions.tf", "// local = { source = \"hashicorp/local\", version = \">= 1\" }\n# local = { source = \"hashicorp/local\", version = \">= 1\" }\n"+pinTF(">= 2.0.0, <= "+pinVersion)+"/* version = \">= 2\" */\n")
 	assert.Empty(t, tree.check())
 }
 
@@ -146,7 +152,7 @@ func TestProviderPinRootProviderWithoutVersionFails(t *testing.T) {
 func TestProviderPinLegacyStringConstraintFails(t *testing.T) {
 	tree := newPinTree(t)
 	tree.write("example/examples/basic/versions.tf", "terraform {\n  required_providers {\n    local = \"~> 2.0\"\n  }\n}\n")
-	tree.assertViolation("constraint \"~> 2.0\" is not an exact")
+	tree.assertViolation("provider hashicorp/local constraint \"~> 2.0\" is not an exact")
 }
 
 func TestProviderPinCommentInsideABlockDoesNotMaskALooseConstraint(t *testing.T) {
@@ -208,6 +214,22 @@ func TestProviderPinLockWithoutEntryForPinnedProviderFails(t *testing.T) {
 	tree := newPinTree(t)
 	tree.write("example/examples/basic/"+providerpin.LockName, "provider \"registry.terraform.io/hashicorp/random\" {\n  version = \"3.0.0\"\n}\n")
 	tree.assertViolation("lock file has no entry for hashicorp/local (pinned " + pinVersion + ")")
+}
+
+func TestProviderPinRequiredPlatformsAreTheSpecifiedFour(t *testing.T) {
+	assert.Equal(t, []string{"linux_amd64", "linux_arm64", "darwin_arm64", "darwin_amd64"}, providerpin.RequiredPlatforms)
+}
+
+func TestProviderPinLockEntryForAProviderTheRootDoesNotPinFails(t *testing.T) {
+	tree := newPinTree(t)
+	table := pinTable()
+	table.Providers["hashicorp/random"] = map[string]providerpin.Entry{"3.0.0": {PublishedAt: "2026-01-01T00:00:00Z", SHA256SumsURL: "https://example.test/s", SHA256Sums: pinZips("3.0.0", 301)}}
+	raw, err := json.Marshal(table)
+	require.NoError(t, err)
+	tree.write("tests/"+pinTableName, string(raw))
+	extra := "provider \"registry.terraform.io/hashicorp/random\" {\n  version = \"3.0.0\"\n  hashes = []\n}\n"
+	tree.write("example/examples/basic/"+providerpin.LockName, lockFor(pinVersion, 1)+extra)
+	tree.assertViolation("lock hashicorp/random 3.0.0 is not pinned in the root")
 }
 
 func TestProviderPinLockVersionDifferingFromPinFails(t *testing.T) {
@@ -307,7 +329,8 @@ func TestProviderPinModuleBoundMayEqualOrSitBelowThePin(t *testing.T) {
 }
 
 func TestProviderPinModuleBoundIsComparedWithTheHighestRootPin(t *testing.T) {
-	// 2.9.1 sorts after 2.10.0 as text but before it as a version: the numeric comparison must win.
+	// 2.9.1 sorts after 2.10.0 as text but before it as a version: the numeric comparison must win,
+	// whether the higher pin is walked before ("aaa") or after ("zzz") the other root.
 	for _, name := range []string{"aaa", "zzz"} {
 		t.Run(name, func(t *testing.T) {
 			tree := newPinTree(t)
@@ -317,8 +340,8 @@ func TestProviderPinModuleBoundIsComparedWithTheHighestRootPin(t *testing.T) {
 			require.NoError(t, err)
 			tree.write("tests/"+pinTableName, string(raw))
 			hashes := append(pinH1(), pinRequiredZH("2.10.0", 201)...)
-			tree.write("tests/terraform-module-test-fixtures/"+name+"/versions.tf", pinTF("= 2.10.0"))
-			tree.write("tests/terraform-module-test-fixtures/"+name+"/"+providerpin.LockName, pinLock("2.10.0", hashes))
+			tree.write(name+"/examples/high/versions.tf", pinTF("= 2.10.0"))
+			tree.write(name+"/examples/high/"+providerpin.LockName, pinLock("2.10.0", hashes))
 			tree.write("example/versions.tf", pinTF(">= 2.0.0, <= 2.10.0"))
 			assert.Empty(t, tree.check())
 			tree.write("example/versions.tf", pinTF(">= 2.0.0, <= 2.11.0"))
@@ -329,9 +352,40 @@ func TestProviderPinModuleBoundIsComparedWithTheHighestRootPin(t *testing.T) {
 
 func TestProviderPinSkipsCachesAndEmptyDirectories(t *testing.T) {
 	tree := newPinTree(t)
-	tree.write("example/examples/basic/.terraform/modules/dep/main.tf", pinTF(">= 1"))
+	for _, name := range []string{".terraform", ".terragrunt-cache", "node_modules", ".git"} {
+		tree.write("example/examples/basic/"+name+"/dep/main.tf", pinTF(">= 1"))
+	}
 	tree.write("docs/notes.md", "none")
 	assert.Empty(t, tree.check())
+}
+
+func TestProviderPinRootsNamedLikeBuildDirectoriesAreStillScanned(t *testing.T) {
+	for _, name := range []string{"bin", "tmp", "vendor"} {
+		t.Run(name, func(t *testing.T) {
+			tree := newPinTree(t)
+			tree.write("example/examples/"+name+"/versions.tf", pinTF(">= 1.0"))
+			tree.assertViolation("example/examples/" + name + ": provider hashicorp/local constraint \">= 1.0\" is not an exact")
+			tree.assertViolation("example/examples/" + name + ": missing " + providerpin.LockName)
+		})
+	}
+}
+
+func TestProviderPinMalformedLockEntryIsAnError(t *testing.T) {
+	cases := map[string]struct{ content, fragment string }{
+		"one-part address": {"provider \"foo\" {\n  version = \"1.0.0\"\n}\n", "is not a provider address"},
+		"no version":       {"provider \"registry.terraform.io/hashicorp/local\" {\n  hashes = []\n}\n", "has no version"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			tree := newPinTree(t)
+			tree.write("example/examples/basic/"+providerpin.LockName, tc.content)
+			_, err := providerpin.Check(tree.root, tree.table)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.fragment)
+			assert.Contains(t, err.Error(), providerpin.LockName)
+			require.Error(t, providerpin.Refresh(tree.root, tree.table, fakeRegistry(new([]string))))
+		})
+	}
 }
 
 func TestProviderPinSymlinkedDirectoriesAreNotFollowed(t *testing.T) {
@@ -448,6 +502,19 @@ func TestProviderPinRefreshErrors(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "nothing to refresh")
 	})
+	t.Run("unreadable table", func(t *testing.T) {
+		tree := newPinTree(t)
+		err := providerpin.Refresh(tree.root, filepath.Join(tree.root, "missing.json"), fakeRegistry(new([]string)))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot read checksum table")
+	})
+	t.Run("lock entry that is not a registry address", func(t *testing.T) {
+		tree := newPinTree(t)
+		tree.write("example/examples/basic/"+providerpin.LockName, "provider \"registry.terraform.io/Bad/Name\" {\n  version = \"1.0.0\"\n}\n")
+		err := providerpin.Refresh(tree.root, tree.table, fakeRegistry(new([]string)))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "is not a registry address and X.Y.Z version")
+	})
 	t.Run("registry does not list the version", func(t *testing.T) {
 		tree := newPinTree(t)
 		err := providerpin.Refresh(tree.root, tree.table, func(url string) ([]byte, error) {
@@ -496,6 +563,49 @@ func TestProviderPinHTTPSFetcherRefusesPlainHTTP(t *testing.T) {
 	assert.Contains(t, err.Error(), "refusing non-HTTPS URL")
 }
 
+func TestProviderPinHTTPSFetcherRejectsOversizedBodiesAndEndlessRedirects(t *testing.T) {
+	var self string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/big":
+			_, _ = w.Write(make([]byte, 9<<20))
+		case "/missing":
+			http.NotFound(w, r)
+		case "/to-http":
+			http.Redirect(w, r, "http://127.0.0.1:1/x", http.StatusFound)
+		default:
+			http.Redirect(w, r, self+r.URL.Path, http.StatusFound)
+		}
+	}))
+	defer server.Close()
+	self = server.URL
+	fetch := providerpin.HTTPSFetcherWithClient(server.Client())
+	_, err := fetch(server.URL + "/big")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "body exceeds")
+	_, err = fetch(server.URL + "/loop")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "stopped after")
+	_, err = fetch(server.URL + "/missing")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "HTTP 404")
+	_, err = fetch(server.URL + "/to-http")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refusing redirect to non-HTTPS URL")
+}
+
+func TestProviderPinRefreshWritesTheTableAtomically(t *testing.T) {
+	tree := newPinTree(t)
+	var requested []string
+	require.NoError(t, providerpin.Refresh(tree.root, tree.table, fakeRegistry(&requested)))
+	entries, err := os.ReadDir(filepath.Dir(tree.table))
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "no staging file may remain beside the table")
+	info, err := os.Stat(tree.table)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+}
+
 func TestProviderPinHTTPSFetcherFailsOnClosedPort(t *testing.T) {
 	_, err := providerpin.HTTPSFetcher(time.Second)("https://127.0.0.1:1/x")
 	require.Error(t, err)
@@ -509,6 +619,10 @@ func TestProviderPinRepositoryTree(t *testing.T) {
 	violations, err := providerpin.Check(root, filepath.Join(root, "tests", pinTableName))
 	require.NoError(t, err)
 	assert.Empty(t, violations)
+	table, cutoff, err := providerpin.LoadTable(filepath.Join(root, "tests", pinTableName))
+	require.NoError(t, err)
+	assert.Equal(t, pinCutoff, table.Cutoff, "the cutoff changes only when the owner lifts the pin")
+	assert.Equal(t, time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), cutoff)
 	for _, dir := range []string{"example/examples/basic", "example/examples/advanced", "tests/terraform-module-test-fixtures/example-basic", "tests/terraform-module-test-fixtures/example-advanced"} {
 		assert.FileExists(t, filepath.Join(root, dir, providerpin.LockName), dir)
 	}
